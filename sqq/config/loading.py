@@ -57,7 +57,13 @@ def _read_user_config(path: Path | None) -> dict[str, Any]:
         return {}
     text = path.read_text(encoding="utf-8-sig")
     if yaml is not None:
-        value = yaml.load(text, Loader=UniqueKeySafeLoader) or {}
+        try:
+            value = yaml.load(text, Loader=UniqueKeySafeLoader) or {}
+        except yaml.YAMLError as exc:
+            mark = getattr(exc, "problem_mark", None)
+            where = f", line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+            reason = getattr(exc, "problem", None) or str(exc)
+            raise ValueError(f"Invalid YAML in {path}{where}: {reason}") from exc
     else:
         try:
             value = json.loads(text) if text.strip() else {}

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from argparse import Namespace
+from contextlib import ExitStack
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import Any, Iterable, Mapping, Sequence
 import warnings
@@ -115,9 +117,23 @@ def analyze(args: Namespace) -> int:
                     output_selection.resolved,
                     prepared.execution_config,
                 )
-                with OutputOwnershipSession(output_selection.resolved):
+                with OutputOwnershipSession(output_selection.resolved), ExitStack() as cleanup:
                     for root in prepared.plan.output_roots:
                         root.mkdir(parents=True, exist_ok=True)
+                    config = prepared.execution_config
+                    pore = config["pore_analysis"]
+                    if (
+                        not is_cpp_mode(config["mode"])
+                        and (pore["save_state"] or pore["output"] != ["off"])
+                        and not (prepared.grouping and prepared.grouping.info_only_fallback_required)
+                    ):
+                        spool = cleanup.enter_context(TemporaryDirectory(
+                            prefix=".sqq-psd-geometry-", dir=output_selection.resolved
+                        ))
+                        plan = prepared.plan
+                        prepared = replace(prepared, plan=replace(
+                            plan, context=replace(plan.context, spatial_spool_dir=Path(spool), stream_results=True)
+                        ))
                     return _analyze_locked(
                         args,
                         diagnostics,
@@ -222,10 +238,10 @@ def _prepare_analyze(args: Namespace) -> _AnalyzePreparation:
     )
     apply_cli_overrides(config, args)
     validate_cpp_cli(args, config)
+    normalize_analysis_scopes(config)
     if is_cpp_mode(config.get("mode", DEFAULT_MODE)):
         # Fail once here instead of failing every frame in the worker.
         require_native()
-    normalize_analysis_scopes(config)
     refresh_resolution_report(config)
 
     input_path = Path(args.input)
@@ -367,11 +383,18 @@ def _analyze_locked(
     rows_by_index: dict[int, dict[str, Any]] = {}
     published_render_scripts: list[str] = []
     progress = _ProgressBridge(plan, execution_config, group_configs, started_at)
+    sinks: list[AnalysisSink] = [tracking_sink] if tracking_sink is not None else []
+    spatial_sink = None
+    if plan.context.spatial_spool_dir is not None:
+        from .spatial import AnalyzeSpatialSink
+
+        spatial_sink = AnalyzeSpatialSink(plan.context.spatial_spool_dir)
+        sinks.append(spatial_sink)
     try:
         outcomes = AnalysisRunner(
             plan,
             event_sink=progress,
-            sinks=((tracking_sink,) if tracking_sink is not None else ()),
+            sinks=sinks,
         ).run()
         progress.close()
         rows_by_index = _rows_by_input_index(outcomes, grouping)
@@ -393,7 +416,10 @@ def _analyze_locked(
                             tracking_result,
                         ),
                     )
-        _write_analyze_tracking_outputs(plan, tracking_results)
+        spatial_cages = None
+        if spatial_sink is not None:
+            spatial_cages = spatial_sink.publish(plan)
+        _write_analyze_tracking_outputs(plan, tracking_results, spatial_cages=spatial_cages)
     except Exception as exc:
         progress.close()
         for session in render_sessions.values():

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from itertools import groupby
 from dataclasses import replace
+import json
 from pathlib import Path
 import re
 from typing import Sequence
@@ -16,6 +17,8 @@ from ...models.tracking import TargetSelection, TrackingResult
 def write_cage_info_frames(
     result: TrackingResult,
     destinations: Sequence[tuple[TargetSelection | None, Path]],
+    *,
+    spatial_cages=None,
 ) -> None:
     """Write each frame once per selection, preserving full-system neighbors."""
     from .state import _OBSERVATION_FIELDS, _atomic_write_csv
@@ -39,10 +42,20 @@ def write_cage_info_frames(
     fields = tuple(field for field in _OBSERVATION_FIELDS if field != "target") + (
         "connectivity", "neighbor_count",
     )
+    spatial_fields = ("cage_volume_nm3", "cage_volume_in_pore_nm3", "pore_size_at_center_nm",
+                      "pore_size_method", "geometry_status")
+    if spatial_cages is not None:
+        fields += spatial_fields
     grouped = iter(groupby(result.observations, key=lambda item: item.frame_index))
     pending = next(grouped, None)
     unavailable = False
     for frame in result.frames:
+        # Load once per frame, not once per cage or once for the whole trajectory.
+        if isinstance(spatial_cages, Path):
+            with (spatial_cages / f"frame_{frame.frame_index}.json").open(encoding="utf-8") as handle:
+                spatial_values = json.load(handle)
+        else:
+            spatial_values = (spatial_cages or {}).get(frame.frame_index, {})
         pairs = []
         if pending is not None and pending[0] == frame.frame_index:
             items = tuple(pending[1])
@@ -55,6 +68,9 @@ def write_cage_info_frames(
         if len(by_local) != len(pairs):
             raise ValueError("A cage-info frame contains duplicate local cage IDs.")
         for item, row in pairs:
+            if spatial_cages is not None:
+                values = spatial_values.get(item.local_cage_id, {})
+                row.update({field: values.get(field, "NA") for field in spatial_fields})
             neighbors = item.neighbor_cage_ids
             if neighbors is None:
                 row.update(connectivity="NA", neighbor_count="NA")

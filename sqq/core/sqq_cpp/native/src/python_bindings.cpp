@@ -61,6 +61,8 @@ std::vector<Vec3> parse_positions(const py::dict& frame) {
         throw std::invalid_argument("frame.positions is required");
     }
     using Array = py::array_t<double, py::array::c_style | py::array::forcecast>;
+    // Accept strided or lower-precision inputs by copying into native doubles.
+    // Values are copied to FrameInput before computation releases the GIL.
     Array array = Array::ensure(raw);
     if (!array || array.ndim() != 2 || array.shape(1) != 3) {
         throw std::invalid_argument("frame.positions must have shape (N, 3)");
@@ -189,6 +191,7 @@ AnalyzeOptions parse_options(const py::dict& values) {
 }
 
 py::object optional_number(const std::optional<double>& value) {
+    // Preserve unavailable scientific values as None; zero remains a number.
     return value ? py::cast(*value) : py::none();
 }
 
@@ -252,6 +255,8 @@ py::dict result_dict(const AnalysisResult& result) {
 }
 
 py::dict analyze_python(const py::dict& frame_object, const py::dict& option_object) {
+    // Parsing and result conversion need the GIL. Only the native computation
+    // runs without it; no borrowed Python data is accessed in that section.
     FrameInput frame = parse_frame(frame_object);
     AnalyzeOptions options = parse_options(option_object);
     AnalysisResult result;

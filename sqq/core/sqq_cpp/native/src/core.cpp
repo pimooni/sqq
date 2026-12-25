@@ -17,7 +17,7 @@
 #include <unordered_set>
 
 #ifndef SQQ_VERSION
-#define SQQ_VERSION "0.5.8"
+#define SQQ_VERSION "0.6.0"
 #endif
 
 namespace sqq_cpp {
@@ -202,6 +202,8 @@ std::vector<std::pair<int, int>> water_candidate_pairs(
     const FrameInput& frame,
     double cutoff
 ) {
+    // Return water ordinals, not oxygen indices. build_graph maps them back to
+    // frame.positions before applying the exact distance and donor-angle tests.
     const int count = static_cast<int>(frame.waters.size());
     std::vector<std::pair<int, int>> result;
     if (count < 2) {
@@ -265,6 +267,8 @@ std::vector<std::pair<int, int>> water_candidate_pairs(
 
     for (const auto& cell_entry : cells) {
         const Cell& key = cell_entry.first;
+        // Periodic grids with one or two cells can wrap several offsets onto
+        // the same neighbor; deduplicate keys before generating atom pairs.
         std::set<Cell> neighbor_keys;
         for (int dx = -1; dx <= 1; ++dx) {
             for (int dy = -1; dy <= 1; ++dy) {
@@ -319,6 +323,8 @@ bool donor_angle_ok(
     double oo_distance,
     double cosine_limit
 ) {
+    // The angle is between donor O-H and donor-to-acceptor O-O vectors.
+    // Both use the minimum image; the caller checks either donor direction.
     const Vec3 origin = frame.positions[donor.oxygen];
     const std::size_t count = std::min<std::size_t>(2, donor.hydrogens.size());
     for (std::size_t index = 0; index < count; ++index) {
@@ -423,6 +429,8 @@ GraphInternal build_graph(const FrameInput& frame, const AnalyzeOptions& options
 }
 
 std::vector<int> canonical_cycle(const std::vector<int>& path) {
+    // Minimize over rotations and both traversal directions. Atom membership
+    // alone is insufficient because different cycles may use the same atoms.
     std::vector<int> best;
     const int size = static_cast<int>(path.size());
     auto consider = [&](const std::vector<int>& values) {
@@ -476,6 +484,8 @@ std::vector<RingRecord> find_rings(
                 return;
             }
             for (const int neighbor : neighbors_it->second) {
+                // Visit a cycle only from its smallest node. The orientation
+                // check at closure removes the remaining reverse traversal.
                 if (neighbor <= start || visited.count(neighbor)) {
                     continue;
                 }
@@ -508,6 +518,8 @@ std::vector<RingRecord> find_rings(
                     path.size() > 2 && path[1] < path.back()) {
                     found.insert(canonical_cycle(path));
                 }
+                // A chordless branch stops at its first closure: extending it
+                // would turn the closing edge into an internal chord.
                 if (!chordless || !closes_cycle) {
                     visited.insert(neighbor);
                     visit();
@@ -902,6 +914,8 @@ bool is_closed_polyhedron(
     const std::vector<RingRecord>& rings,
     const std::vector<int>& face_indices
 ) {
+    // Incidence two and Euler characteristic two do not suffice alone.
+    // Trivalent vertices, connected faces and manifold vertex links are also required.
     std::map<Edge, int> edge_counts;
     std::set<int> nodes;
     std::map<int, std::set<int>> vertex_neighbors;
@@ -1040,6 +1054,8 @@ std::vector<Triangle> triangulate_faces(
     const std::map<int, Vec3>& unwrapped,
     const Vec3& center
 ) {
+    // Triangulate the actual ring cycles in one unwrapped cage image.
+    // Orient each triangle outward relative to the supplied interior reference.
     std::vector<Triangle> triangles;
     for (const int face : faces) {
         const auto& ring = rings[face];
@@ -1066,6 +1082,8 @@ std::optional<std::pair<Vec3, double>> volume_centroid(
     const std::vector<Triangle>& triangles,
     const Vec3& reference
 ) {
+    // Translate before summing signed tetrahedra to reduce cancellation for
+    // cages far from the origin; restore the reference after centroid reduction.
     double signed_volume = 0.0;
     Vec3 weighted{};
     for (const auto& triangle : triangles) {
@@ -1094,6 +1112,8 @@ std::optional<Vec3> cage_geometry(
         coordinates.push_back(item.second);
     }
     const Vec3 mean_center = arithmetic_mean(coordinates);
+    // Optional geometry checks may reject a topologically valid shell.
+    // With validation off, retain the oxygen mean rather than a volume centroid.
     if (!options.scientific_validation) {
         return mean_center;
     }
@@ -1130,6 +1150,8 @@ double triangle_solid_angle(Vec3 a, Vec3 b, Vec3 c) {
 }
 
 bool point_in_polyhedron(const Vec3& point, const std::vector<Triangle>& triangles) {
+    // A consistently oriented closed shell subtends about 4*pi inside and zero
+    // outside. The absolute sum makes the test independent of global orientation.
     double total = 0.0;
     for (const auto& triangle : triangles) {
         total += triangle_solid_angle(
@@ -1140,6 +1162,8 @@ bool point_in_polyhedron(const Vec3& point, const std::vector<Triangle>& triangl
 }
 
 Vec3 guest_center(const FrameInput& frame, const GuestInput& guest) {
+    // Honor an explicit center atom. Otherwise unwrap all guest atoms around
+    // one anchor before averaging, so a wrapped molecule does not span the box.
     if (guest.center_atom) {
         return frame.positions[*guest.center_atom];
     }
@@ -1175,6 +1199,8 @@ std::vector<int> assigned_guests(
         triangulate_faces(rings, faces, unwrapped, center);
     std::vector<int> result;
     for (int index = 0; index < static_cast<int>(guest_centers.size()); ++index) {
+        // Move the guest into the cage's local image before containment testing.
+        // auto accepts either test; polyhedron does not imply a radius fallback.
         const Vec3 delta = minimum_image(guest_centers[index] - center, frame.box);
         const double distance = norm(delta);
         const bool center_hit = distance <= options.occupancy_radius_nm;
@@ -1260,6 +1286,8 @@ struct SparseIndex {
 };
 
 struct CageState {
+    // Keep only edges touched by this branch, not one counter per global edge.
+    // Sorted face and edge keys support canonical memoization and binary lookup.
     std::vector<int> faces;
     std::vector<std::pair<int, std::uint8_t>> edge_counts;
     std::vector<int> open_edges;
@@ -1348,6 +1376,8 @@ std::vector<int> boundary_candidates_sparse(
     const std::vector<RingRecord>& rings,
     const std::vector<CageTarget>& targets
 ) {
+    // Branch on the open edge with fewest legal closing faces. Every open edge
+    // must eventually close, so an edge without candidates rejects this state.
     std::vector<int> best;
     bool initialized = false;
     for (const int edge : state.open_edges) {
@@ -1415,6 +1445,8 @@ void apply_ring_edges(
 }
 
 void undo_ring_edges(CageState& state, const std::vector<EdgeUndo>& undo) {
+    // Restore both incidence counts and open-boundary membership before visiting
+    // a sibling branch; restoring the face list alone would leak closure state.
     for (auto item = undo.rbegin(); item != undo.rend(); ++item) {
         auto iterator = std::lower_bound(
             state.edge_counts.begin(), state.edge_counts.end(), item->edge,
@@ -1507,6 +1539,8 @@ std::vector<CageRecord> find_cages(
         edge_to_rings.offsets[edge + 1U] = edge_to_rings.offsets[edge] + edge_counts[edge];
     }
     edge_to_rings.values.resize(ring_to_edges.values.size());
+    // Transpose ring-to-edge incidence into CSR edge-to-ring lists. Offsets
+    // delimit each slice; shared indices avoid a dense ring-by-edge matrix.
     std::vector<std::size_t> cursor = edge_to_rings.offsets;
     for (int ring = 0; ring < static_cast<int>(local_to_global.size()); ++ring) {
         for (std::size_t position = ring_to_edges.offsets[ring];
@@ -1534,6 +1568,8 @@ std::vector<CageRecord> find_cages(
         global_faces.reserve(state.faces.size());
         for (const int local : state.faces) global_faces.push_back(local_to_global[local]);
         std::sort(global_faces.begin(), global_faces.end());
+        // An empty growth boundary is only a candidate. Recheck the complete
+        // shell before geometry, occupancy and final water-set deduplication.
         if (!is_closed_polyhedron(rings, global_faces)) return;
         const auto nodes = cage_nodes(rings, global_faces);
         const auto edges = cage_edges(rings, global_faces);
@@ -1611,6 +1647,8 @@ std::vector<CageRecord> find_cages(
                     "; no partial frame result was accepted."
                 );
             }
+            // Memoize a face set within this seed, independent of growth order.
+            // Limits throw before publication; they never truncate the cage list.
             seen_states.insert(state.faces);
             ++local_states;
             ++total_states;
@@ -1639,6 +1677,8 @@ std::vector<CageRecord> find_cages(
                 const int size_index = face_size_index(rings[global_ring].size);
                 const int old_count = state.counts[size_index];
                 const int old_incidence = state.used_incidence;
+                // Preserve scalar counts and compatible targets alongside edge
+                // undo records; all must be restored after recursive growth.
                 const std::vector<int> old_targets = state.compatible_targets;
                 std::vector<EdgeUndo> undo;
                 apply_ring_edges(state, candidate, ring_to_edges, undo);
@@ -1676,6 +1716,8 @@ std::vector<CageRecord> find_cages(
     std::sort(cages.begin(), cages.end(), [](const CageRecord& left, const CageRecord& right) {
         return std::tie(left.cage_type, left.object_id) < std::tie(right.cage_type, right.object_id);
     });
+    // Reporting is a final filter, not a search constraint. Intermediate faces
+    // needed to close an accepted target must remain available during growth.
     const auto report_types = expand_cage_labels(options.cage_report_types);
     if (!report_types.empty()) {
         cages.erase(std::remove_if(cages.begin(), cages.end(), [&](const CageRecord& cage) {
@@ -1693,6 +1735,8 @@ std::optional<double> mean_or_none(const std::vector<double>& values) {
 std::optional<double> f3_for_water(
     const std::vector<Vec3>& neighbor_vectors
 ) {
+    // Average unordered neighbor pairs for this water. No valid pair means
+    // unavailable, not zero; frame means use only valid per-water values.
     if (neighbor_vectors.size() < 2) return std::nullopt;
     const double tetrahedral_cos2 = std::pow(std::cos(109.47 * kPi / 180.0), 2.0);
     std::vector<double> neighbor_lengths;
@@ -1753,6 +1797,8 @@ std::optional<double> f4_for_water(
     const std::vector<Vec3>& neighbor_vectors,
     const std::unordered_map<std::uint64_t, Vec3>& hydrogen_vectors
 ) {
+    // Neighbors without two hydrogens contribute no torsion term. Keep this
+    // distinct from a valid torsion whose cos(3*phi) contribution is zero.
     if (water.hydrogens.size() < 2) return std::nullopt;
     if (neighbors.size() != neighbor_vectors.size()) {
         throw std::logic_error("F4 neighbor/vector cache size mismatch");

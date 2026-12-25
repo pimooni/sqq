@@ -29,6 +29,13 @@ def _on_off(value: Any, option: str) -> bool:
 
 def apply_cli_overrides(config: dict[str, Any], args: Namespace) -> None:
     """Apply only the retained public Analyze/Track command-line options."""
+    pore = config.setdefault("pore_analysis", {})
+    if getattr(args, "pore_analysis", None) is not None:
+        pore["output"] = args.pore_analysis
+    for key in ("media_type", "media_resname"):
+        value = getattr(args, key, None)
+        if value is not None:
+            pore[key] = value
     delta_time = getattr(args, "delta_time", None)
     if delta_time is not None:
         config["input"]["delta_time_ps"] = delta_time

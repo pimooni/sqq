@@ -1,0 +1,1 @@
+"""Persistent pore-analysis geometry."""

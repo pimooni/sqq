@@ -27,6 +27,7 @@ from ...config import (
     refresh_resolution_report,
     validate_cpp_cli,
 )
+from ...config.validation import normalize_pore_outputs
 from ...presentation.citation import completed_citation_evidence
 from ...core.sqq_cpp import require_native
 from ...core.tracking import (
@@ -307,6 +308,8 @@ def _prepare_track(args: Namespace) -> _TrackPreparation:
         mode=getattr(args, "engine", None),
     )
     apply_cli_overrides(config, args)
+    if normalize_pore_outputs(config["pore_analysis"]["output"]) != ("off",):
+        raise ValueError("pore_analysis is only available in sqq analyze.")
     target_value, source_value = _resolve_track_request(config, args)
     setattr(args, "source", source_value)
     if getattr(args, "input", None) and source_value:

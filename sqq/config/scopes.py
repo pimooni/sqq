@@ -14,11 +14,14 @@ from .validation import (
     normalize_order_parameters,
     normalize_output_types,
     normalize_parallel_backend,
+    normalize_pore_outputs,
     output_enabled,
+    pore_output_types,
 )
 
 def normalize_analysis_scopes(config: dict[str, Any]) -> None:
     """Normalize search and report scopes before frames are analyzed."""
+    normalize_pore_analysis(config)
     input_config = config.setdefault("input", {})
     input_config["recursive"] = parse_on_off(input_config.get("recursive", False), "input.recursive")
     graph_config = config.setdefault("graph", {})
@@ -515,6 +518,38 @@ def normalize_analysis_scopes(config: dict[str, Any]) -> None:
         ice.get("require_four_coord_neighbors", True),
         "ice.require_four_coord_neighbors",
     )
+
+
+def normalize_pore_analysis(config: dict[str, Any]) -> None:
+    section = config.setdefault("pore_analysis", {})
+    section["save_state"] = parse_on_off(section.get("save_state", True), "pore_analysis.save_state")
+    choices = normalize_pore_outputs(section.get("output", ["off"]))
+    section["output"] = list(choices)
+    if choices == ("off",):
+        return
+    if is_cpp_mode(config.get("mode", DEFAULT_MODE)):
+        raise ValueError("--pore-analysis is only supported by SQQ-Py. Use -e py.")
+    medium = str(section.get("media_type", "bulk")).strip().lower()
+    if medium not in {"bulk", "platelet", "ball", "mix"}:
+        raise ValueError("pore_analysis.media_type must be bulk, platelet, ball, or mix.")
+    section["media_type"] = medium
+    outputs = pore_output_types(section)
+    if medium == "bulk" and {"psd", "hydrate-psd"}.intersection(outputs):
+        raise ValueError("psd and hydrate-psd require a solid --media-type (platelet, ball, or mix).")
+    if {"hydrate-psd", "hydrate-saturation"}.intersection(outputs) and not parse_on_off(
+        config.get("cage", {}).get("enabled", True), "cage.enabled"
+    ):
+        raise ValueError("Hydrate pore analysis requires complete-cage analysis (cage.enabled).")
+    names = string_list(section.get("media_resname", []), "pore_analysis.media_resname", allow_empty=True)
+    if bool(names) != (medium != "bulk"):
+        raise ValueError("Specify media_resname for a solid medium only; bulk requires an empty list.")
+    section["media_resname"] = names
+    for key in ("grid_spacing_nm", "bin_width_nm"):
+        section[key] = finite_float(section[key], f"pore_analysis.{key}", positive=True)
+    section["max_grid_points"] = positive_integer(section["max_grid_points"], "pore_analysis.max_grid_points")
+    if medium != "bulk":
+        from ..core.sqq_py.spatial_analysis.geometry import normalize_boundary
+        normalize_boundary(section)
 
 
 def parse_on_off(value: Any, key: str) -> bool:

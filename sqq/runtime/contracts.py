@@ -83,6 +83,7 @@ class RunContext:
     group_configs: Mapping[str | int, Mapping[str, Any]] = field(default_factory=dict)
     group_output_roots: Mapping[str | int, Path] = field(default_factory=dict)
     group_fragment_dirs: Mapping[str | int, Path] = field(default_factory=dict)
+    spatial_spool_dir: Path | None = None
 
     def config_for(self, task: FrameTask) -> Mapping[str, Any]:
         if task.group_key is None:

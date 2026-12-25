@@ -159,6 +159,16 @@ def _remove_dead_output_settings(config: dict[str, Any]) -> None:
 def migrate_yaml_keys(config: dict[str, Any]) -> dict[str, Any]:
     """Convert canonical and supported legacy YAML keys to runtime keys."""
     config.pop("schema_version", None)
+    if "spatial_analysis" in config:
+        if "pore_analysis" in config:
+            raise ValueError("Use pore_analysis only; do not also specify legacy spatial_analysis.")
+        section = config.pop("spatial_analysis")
+        if not isinstance(section, dict):
+            raise ValueError("Configuration section must be a mapping: spatial_analysis")
+        psd = legacy_enabled(section.pop("psd", False))
+        hydrate = legacy_enabled(section.pop("hydrate_psd", False))
+        section["output"] = ["all" if hydrate else "psd" if psd else "off"]
+        config["pore_analysis"] = section
     if "engine" in config:
         if "mode" in config:
             raise ValueError("Config must not contain both top-level 'engine' and legacy 'mode'.")

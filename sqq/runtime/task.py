@@ -60,6 +60,14 @@ def execute_frame_task(
             )
 
         result = analyze_frame(frame, config, stage_callback=stage_callback)
+        if run_context.spatial_spool_dir is not None:
+            from ..core.sqq_py.spatial_analysis.snapshot import capture_geometry
+            from ..io.spatial_analysis.state import write_geometry_fragment
+
+            write_geometry_fragment(
+                run_context.spatial_spool_dir / f"frame_{task.task_index}.npz",
+                capture_geometry(result, task.frame_index),
+            )
         snapshot = None
         snapshot_error = None
         if run_context.tracking_snapshots:

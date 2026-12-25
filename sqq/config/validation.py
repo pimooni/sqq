@@ -23,6 +23,35 @@ from .defaults import (
 from .presets import is_cpp_mode
 
 
+PORE_OUTPUT_TYPES = ("psd", "hydrate-psd", "hydrate-saturation")
+
+
+def normalize_pore_outputs(value: Any) -> tuple[str, ...]:
+    """Parse a CLI comma list or a YAML output list without expanding aliases."""
+    if value is False:  # PyYAML also reads an unquoted off as False.
+        value = "off"
+    raw = value.split(",") if isinstance(value, str) else value
+    if not isinstance(raw, (list, tuple)) or not raw:
+        raise ValueError("pore_analysis.output / --pore-analysis must specify off, all, or one or more output names.")
+    choices = tuple(dict.fromkeys("off" if item is False else str(item).strip().lower() for item in raw))
+    invalid = set(choices) - {"off", "all", *PORE_OUTPUT_TYPES}
+    if invalid:
+        raise ValueError(f"Unknown --pore-analysis option: {', '.join(repr(item) for item in sorted(invalid))}.")
+    if len(choices) != 1 and {"off", "all"}.intersection(choices):
+        raise ValueError("Use off or all alone with --pore-analysis.")
+    return choices
+
+
+def pore_output_types(section: dict[str, Any]) -> tuple[str, ...]:
+    """Return the effective report types after pore-analysis normalization."""
+    choices = section["output"]
+    if "off" in choices:
+        return ()
+    if "all" in choices:
+        return ("hydrate-saturation",) if section["media_type"] == "bulk" else PORE_OUTPUT_TYPES
+    return tuple(choices)
+
+
 def order_parameter_sort_key(name: str) -> tuple[int, int]:
     fixed = {
         "f3": (0, 0),
@@ -200,7 +229,7 @@ def normalize_parallel_backend(value: Any) -> str:
 
 
 _RESOLVED_RUN_KEYS = {
-    "command",
+    "command", "input_source",
     "sqq_version", "release_date", "engine_selector", "engine", "config_output",
     "status", "error", "graph_mode_requested", "graph_mode_effective",
     "graph_mode_reason", "graph_mode_display", "graph_mode_by_group",
@@ -226,6 +255,7 @@ _CONFIG_EXTRA_KEYS: dict[tuple[str, ...], set[str]] = {
     },
 }
 _CONFIG_FLEXIBLE_PATHS = {
+    ("pore_analysis", "boundary", "radius_nm"),
     ("component", "role_map"), ("guest", "center_atoms"), ("input", "sampling"),
     ("input", "lammps", "type_map"), ("input", "lammps", "resolved_type_map"),
     ("graph", "effective_bond_mode_by_group"),

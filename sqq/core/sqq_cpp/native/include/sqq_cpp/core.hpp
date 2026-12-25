@@ -18,6 +18,7 @@ struct Vec3 {
 };
 
 struct Box {
+    // Orthorhombic lengths in nm; periodic flags are evaluated independently.
     std::array<double, 3> lengths{0.0, 0.0, 0.0};
     std::array<bool, 3> periodic{false, false, false};
 };
@@ -54,7 +55,9 @@ struct AnalyzeOptions {
     bool cage_enabled = true;
     int max_faces = 20;
     std::vector<std::string> cage_target_types;
+    // Report types filter accepted cages; target types constrain shell growth.
     std::vector<std::string> cage_report_types;
+    // Zero disables each state limit. A reached positive limit raises an error.
     int max_states_per_seed = 0;
     int max_total_states = 0;
     int max_boundary_candidates = 8;
@@ -78,14 +81,17 @@ struct RingRecord {
 struct CageRecord {
     std::string object_id;
     std::string cage_type;
+    // Indices into AnalysisResult::rings, unlike waters which index positions.
     std::vector<int> ring_indices;
     std::vector<int> waters;
     Vec3 center;
+    // Indices into FrameInput::guests, not residue IDs or guest atom indices.
     std::vector<int> guest_indices;
     std::string isomer;
 };
 
 struct WaterOrderRecord {
+    // water_index addresses FrameInput::waters; oxygen addresses positions.
     int water_index = -1;
     int oxygen = -1;
     std::optional<double> f3;
@@ -93,6 +99,7 @@ struct WaterOrderRecord {
 };
 
 struct OrderResult {
+    // F3 and F4 have separate valid populations; unavailable values stay nullopt.
     std::vector<WaterOrderRecord> per_water;
     std::optional<double> f3_mean;
     std::optional<double> f4_mean;

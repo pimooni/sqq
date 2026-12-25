@@ -1,5 +1,12 @@
 # SQQ Update Notes
 
+## Version 0.6.0
+
+Release date: Dec 25, 2026 (Xmas Day).
+
+- Added SQQ-Py pore and hydrate saturation reports. Run them inline with `analyze --pore-analysis` or replay saved Analyze geometry with `sqq psd --source`.
+- Fixed slit binning, hydrate box fractions and PSD-only cage lists. Improved YAML errors, replay validation and per-frame memory use.
+
 ## Version 0.5.8
 
 Release date: Nov 11, 2026 (single's day).

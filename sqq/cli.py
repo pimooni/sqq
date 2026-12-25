@@ -25,9 +25,10 @@ Quick start:
   sqq analyze -i test.gro -o ./result_sqq
   sqq analyze -i traj.xtc -t topol.gro -c sqq_config.yaml -o ./result_sqq
   sqq track --source ./result_sqq --target 512,sI -o ./result_track
+  sqq psd --source ./result_sqq
   sqq vmd ./result_sqq
 
-Use `sqq analyze -h`, `sqq track -h`, or `sqq vmd -h` for command options.
+Use `sqq <command> -h` for command options.
 """.strip()
 
 
@@ -58,7 +59,7 @@ class DescriptionFirstArgumentParser(argparse.ArgumentParser):
     ) -> argparse.Namespace:
         """Reject renamed options with an actionable migration error."""
         arguments = list(sys.argv[1:] if args is None else args)
-        for option in arguments:
+        for index, option in enumerate(arguments):
             if (
                 option == "-m"
                 or option.startswith("-m=")
@@ -75,6 +76,17 @@ class DescriptionFirstArgumentParser(argparse.ArgumentParser):
                 self.error(
                     "--pairs has been replaced by --pair.\nUse: --pair PAIRS.txt"
                 )
+            pore_flag = option.split("=", 1)[0]
+            if pore_flag == "--hydrate-psd":
+                self.error("--hydrate-psd has been replaced by --pore-analysis.\n"
+                           "Use: --pore-analysis hydrate-psd")
+            if pore_flag == "--psd":
+                value = option.partition("=")[2] if "=" in option else (
+                    arguments[index + 1] if index + 1 < len(arguments) else ""
+                )
+                if value.strip().lower() == "on":
+                    self.error("--psd on has been replaced by --pore-analysis psd. "
+                               "--psd also accepts the same output list, e.g. --psd all.")
         return super().parse_args(arguments, namespace)
 
     def format_help(self) -> str:
@@ -236,6 +248,17 @@ def _add_analysis_arguments(
     )
 
 
+def _add_pore_arguments(parser, *, analyze=False):
+    names = ("--pore-analysis", "--psd") if analyze else ("--pore-analysis",)
+    parser.add_argument(*names, metavar="OUTPUTS",
+                        help="Select off, all, or a comma-separated list of "
+                             "psd, hydrate-psd, hydrate-saturation (SQQ-Py).")
+    parser.add_argument("--media-type", choices=("bulk", "platelet", "ball", "mix"),
+                        help="Medium geometry; Analyze defaults to bulk.")
+    parser.add_argument("--media-resname", metavar="NAME[,NAME...]",
+                        help="Residue names of the solid pore skeleton.")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the SQQ command-line interface."""
     parser = DescriptionFirstArgumentParser(
@@ -266,6 +289,7 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     _add_analysis_arguments(analyze_parser, input_required=True)
+    _add_pore_arguments(analyze_parser, analyze=True)
 
     track_parser = subparsers.add_parser(
         "track",
@@ -285,6 +309,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Track all cages, cage types, phases, or persistent IDs; default all.",
     )
+
+    psd_parser = subparsers.add_parser("psd", help="Compute pore reports from saved Analyze geometry.")
+    psd_parser.add_argument("--source", required=True, metavar="ANALYZE_RESULT",
+                            help="SQQ-Py Analyze result directory.")
+    psd_parser.add_argument("-c", "--config", metavar="YAML", help="Override saved pore-analysis settings.")
+    psd_parser.add_argument("-o", "--output", metavar="DIRECTORY",
+                            help="Output directory; defaults to result_psd beside the source.")
+    _add_pore_arguments(psd_parser)
 
     vmd_parser = subparsers.add_parser(
         "vmd",
@@ -326,6 +358,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "track":
         start_update_check()
         return _run_user_command(track, args)
+    if args.command == "psd":
+        from .workflow.psd.command import psd
+
+        return _run_user_command(psd, args)
     if args.command == "vmd":
         return run_vmd_command(args.path)
     raise AssertionError(f"Unhandled command: {args.command}")

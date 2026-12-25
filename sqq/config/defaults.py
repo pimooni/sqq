@@ -6,7 +6,7 @@ from copy import deepcopy
 from typing import Any
 
 DEFAULT_MODE = "py"
-CONFIG_SCHEMA_VERSION = "0.5.8"
+CONFIG_SCHEMA_VERSION = "0.6.0"
 DEFAULT_ORDER_PARAMETERS = ("f3", "f4")
 CPP_MODE = "cpp"
 CPP_MODES = frozenset({"99", CPP_MODE})
@@ -147,6 +147,23 @@ MODE_PRESETS: dict[str, dict[str, Any]] = {
 }
 
 DEFAULT_CONFIG: dict[str, Any] = {
+    "pore_analysis": {
+        "output": ["off"],
+        "save_state": True,
+        "media_type": "bulk",
+        "media_resname": [],
+        "boundary": {
+            "method": "auto",
+            "axis": "z",
+            "wall_nm": [],
+            "wall": [],
+            "radius_preset": None,
+            "radius_nm": {},
+        },
+        "grid_spacing_nm": 0.1,
+        "bin_width_nm": 0.1,
+        "max_grid_points": 2_000_000,
+    },
     "schema_version": CONFIG_SCHEMA_VERSION,
     "mode": DEFAULT_MODE,
     "run": {"strict": False},

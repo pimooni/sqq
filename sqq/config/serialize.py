@@ -51,6 +51,7 @@ def canonical_config(config: dict[str, Any]) -> dict[str, Any]:
 
 
 _SECTION_COMMENTS = {
+    "pore_analysis": "Pore geometry and complete-cage saturation (SQQ-Py Analyze / PSD)",
     "run": "Run behavior", "input": "Input discovery, time sampling, and LAMMPS reader settings",
     "component": "Automatic component classification", "additive": "Additive residue names",
     "environment": "Environment or wall residue names", "water": "Water selection",
@@ -65,6 +66,12 @@ _SECTION_COMMENTS = {
     "track": "Cross-frame persistent cage tracking", "debug": "Developer diagnostics",
 }
 _INLINE_COMMENTS: dict[tuple[str, ...], str] = {
+    ("pore_analysis", "output"): "choices: off, all, psd, hydrate-psd, hydrate-saturation",
+    ("pore_analysis", "save_state"): "save geometry for sqq psd --source (SQQ-Py only)",
+    ("pore_analysis", "media_type"): "choices: bulk, platelet, ball, mix",
+    ("pore_analysis", "media_resname"): "e.g. [KLN, QTZ]",
+    ("pore_analysis", "boundary", "method"): "choices: auto, plane, atomic",
+    ("pore_analysis", "boundary", "radius_preset"): "null or montmorillonite-tpi",
     ("schema_version",): "managed by SQQ",
     ("engine",): "choices: py, cpp; compatibility presets: 00, 99",
     ("run", "strict"): "choices: true, false",

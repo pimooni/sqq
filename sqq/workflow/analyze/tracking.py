@@ -189,6 +189,8 @@ def prepare_tracking_sink(
 def write_analyze_tracking_outputs(
     plan: RunPlan,
     results: Mapping[int | str, TrackingResult],
+    *,
+    spatial_cages=None,
 ) -> None:
     for key, result in results.items():
         root = (
@@ -203,7 +205,7 @@ def write_analyze_tracking_outputs(
         write_track_info(result, track_root, tables=tables)
         config = plan.context.config if key == "run" else plan.context.group_configs[key]
         if output_enabled(config, "cage-info"):
-            write_cage_info_frames(result, [(None, root)])
+            write_cage_info_frames(result, [(None, root)], spatial_cages=(spatial_cages or {}).get(key))
 
 
 __all__ = [

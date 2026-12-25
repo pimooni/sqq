@@ -6,19 +6,26 @@
 
 **SQQ (Shell Quant Qualifier): Python Joint Toolkit for Water-Shell Topology Analysis.**
 
-Current release version: **0.5.8** — Nov 11, 2026 (single's day)
+Current version: **0.6.0** — Dec 25, 2026 (Xmas Day)
 
 SQQ identifies water-network rings, cages, hydrate phases, guest occupancy, order parameters, and persistent cage tracks from molecular-dynamics structures and trajectories. It provides the complete SQQ-Py workflow and a focused native SQQ-CPP cage engine.
 
 Detailed definitions are in [docs/design.md](docs/design.md); release history is in [docs/update.md](docs/update.md).
 
-## Changed in 0.5.8
+## Changed in 0.6.0
 
-- Parallel frame analysis for raw Track and a configurable phase threshold.
-- Unified per-frame cage CSVs with shared-face connectivity.
-- Updated publication citation and optional release notices.
+- SQQ-Py pore-size and hydrate saturation reports, inline or from saved Analyze results.
 
-See [Version 0.5.8](docs/update.md#version-058) for release notes.
+See [Version 0.6.0](docs/update.md#version-060) for release notes.
+
+## Milestones
+
+- v0.1 — **Happy birthday to SQQ!** Python-based ring and cage recognition.
+- v0.2 — **Beyond individual cages:** phase identification, cluster analysis, and multicore parallel computing.
+- v0.3 — **Python meets C++:** dual engines, LAMMPS support, and interactive VMD visualization.
+- v0.4 — **Breaking the million-water barrier:** memory-efficient sparse storage and exact cage recognition across both engines.
+- v0.5 — **Tracing cage footprints through time:** persistent cage tracking, cage lifetimes, and guest residence statistics.
+- v0.6 — **Into the nano-confined world:** pore size distribution and hydrate saturation analysis.
 
 ## Acknowledgements
 
@@ -43,7 +50,7 @@ Names are listed alphabetically by family name.
 
 ```bash
 pip install sqq
-pip install --update sqq
+pip install --upgrade sqq
 ```
 
 For local development:
@@ -298,6 +305,12 @@ result_sqq/
 A single GRO/XYZ may use a compact frame-root layout. Incompatible topologies use complete `result_A` through `result_Z` roots; larger heterogeneous sets use an information-only safety layout. Main summaries contain the applicable graph, ring, cage, cluster, ice, and order tables; selected detail output adds occupancy and isomer tables. SQQ-CPP writes its applicable subset. With `all`, cluster outputs still require cluster search.
 
 All successful Analyze sequences write persistent Track state independently of `sqq-render`. If a requested output directory is nonempty, SQQ preserves it and selects `_001`, `_002`, and so on. Outputs are staged and atomically published. See [Output Layout](docs/design.md#output-layout) for complete files and schemas.
+
+## Spatial analysis
+
+Use `sqq analyze ... --psd all` (alias for `--pore-analysis all`) or replay with `sqq psd --source ./result_sqq`. SQQ-Py saves geometry by default but skips calculation unless requested. Set `pore_analysis.save_state: false` to opt out.
+
+Select `psd`, `hydrate-psd`, or `hydrate-saturation` for individual CSVs. Pore saturation counts only hydrate inside pores; box fraction counts the full hydrate union. In `bulk`, `all` reports only the latter. See [Spatial analysis](docs/design.md#spatial-analysis).
 
 ## VMD
 
